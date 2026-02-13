@@ -1,0 +1,19 @@
+{{- if .Values.wordpress.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "woocommerce.fullname" . }}-wordpress
+  namespace: {{ .Values.namespace | default .Release.Namespace }}
+  labels:
+    {{- include "woocommerce.labels" . | nindent 4 }}
+spec:
+  type: {{ .Values.wordpress.serviceType | default "ClusterIP" }}
+  ports:
+    - port: {{ .Values.wordpress.port }}
+      targetPort: {{ .Values.wordpress.port }}
+      protocol: TCP
+      name: http
+  selector:
+    {{- include "woocommerce.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: wordpress
+{{- end }}

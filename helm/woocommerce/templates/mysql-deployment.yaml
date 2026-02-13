@@ -1,0 +1,51 @@
+{{- if .Values.mysql.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "woocommerce.fullname" . }}-mysql
+  namespace: {{ .Values.namespace | default .Release.Namespace }}
+  labels:
+    {{- include "woocommerce.labels" . | nindent 4 }}
+    app.kubernetes.io/component: mysql
+spec:
+  replicas: {{ .Values.mysql.replicas | default 1 }}
+  selector:
+    matchLabels:
+      {{- include "woocommerce.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: mysql
+  template:
+    metadata:
+      labels:
+        {{- include "woocommerce.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: mysql
+    spec:
+      imagePullSecrets:
+        {{- toYaml .Values.image.pullSecrets | nindent 8 }}
+      containers:
+        - name: mysql
+          image: "{{ .Values.image.registry }}{{ .Values.mysql.image.repository }}:{{ .Values.mysql.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: mysql
+              containerPort: {{ .Values.mysql.port }}
+          envFrom:
+            - secretRef:
+                name: {{ default (printf "%s-mysql" (include "woocommerce.fullname" .)) .Values.mysql.existingSecret }}
+          resources:
+            {{- toYaml .Values.mysql.resources | nindent 12 }}
+          {{- if .Values.mysql.persistence.enabled }}
+          volumeMounts:
+            - name: mysql-data
+              mountPath: /var/lib/mysql
+          {{- end }}
+      {{- if .Values.mysql.persistence.enabled }}
+      volumes:
+        - name: mysql-data
+          persistentVolumeClaim:
+            claimName: {{ default (printf "%s-mysql" (include "woocommerce.fullname" .)) .Values.mysql.existingClaim }}
+      {{- else }}
+      volumes:
+        - name: mysql-data
+          emptyDir: {}
+      {{- end }}
+{{- end }}

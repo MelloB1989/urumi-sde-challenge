@@ -1,0 +1,100 @@
+[
+  {
+    "error_code": 4001,
+    "error_msg": "Authentication required",
+    "description": "No valid authentication token was provided in the request",
+    "user_msg": "Please log in to access this resource",
+    "error_level": "middleware"
+  },
+  {
+    "error_code": 4002,
+    "error_msg": "Unauthorized",
+    "description": "The provided token is invalid, expired, or the user lacks required permissions",
+    "user_msg": "You are not authorized to perform this action",
+    "error_level": "middleware"
+  },
+  {
+    "error_code": 4003,
+    "error_msg": "Forbidden",
+    "description": "The authenticated user does not have the required role to access this resource",
+    "user_msg": "You do not have permission to access this resource",
+    "error_level": "middleware"
+  },
+  {
+    "error_code": 4004,
+    "error_msg": "Resource not found",
+    "description": "The requested resource does not exist",
+    "user_msg": "The requested item was not found",
+    "error_level": "handler"
+  },
+  {
+    "error_code": 4005,
+    "error_msg": "Validation error",
+    "description": "The request body or parameters failed validation",
+    "user_msg": "Please check your input and try again",
+    "error_level": "handler"
+  },
+  {
+    "error_code": 4006,
+    "error_msg": "Rate limit exceeded",
+    "description": "The user has exceeded the allowed request rate for store operations",
+    "user_msg": "Too many requests. Please wait a moment and try again",
+    "error_level": "middleware"
+  },
+  {
+    "error_code": 4009,
+    "error_msg": "Conflict",
+    "description": "The requested operation conflicts with the current state of the resource",
+    "user_msg": "This operation cannot be completed due to a conflict",
+    "error_level": "handler"
+  },
+  {
+    "error_code": 4010,
+    "error_msg": "Store quota exceeded",
+    "description": "The user has reached the maximum number of allowed stores",
+    "user_msg": "You have reached the maximum number of stores for your account",
+    "error_level": "handler"
+  },
+  {
+    "error_code": 5001,
+    "error_msg": "Internal server error",
+    "description": "An unexpected error occurred while processing the request",
+    "user_msg": "Something went wrong. Please try again later",
+    "error_level": "handler"
+  },
+  {
+    "error_code": 5002,
+    "error_msg": "Database error",
+    "description": "A database operation failed",
+    "user_msg": "A system error occurred. Please try again later",
+    "error_level": "database"
+  },
+  {
+    "error_code": 5003,
+    "error_msg": "Provisioning error",
+    "description": "The store provisioning operation failed",
+    "user_msg": "Failed to provision your store. Please try again or contact support",
+    "error_level": "service"
+  },
+  {
+    "error_code": 5004,
+    "error_msg": "Kubernetes error",
+    "description": "A Kubernetes API operation failed",
+    "user_msg": "A system error occurred during deployment. Please try again later",
+    "error_level": "service"
+  },
+  {
+    "error_code": 5005,
+    "error_msg": "Helm error",
+    "description": "A Helm chart operation failed",
+    "user_msg": "Failed to deploy your store. Please try again or contact support",
+    "error_level": "service"
+  },
+  {
+    "error_code": 5006,
+    "error_msg": "Queue error",
+    "description": "A Redis queue operation failed",
+    "user_msg": "Failed to queue the operation. Please try again",
+    "error_level": "service"
+  }
+]

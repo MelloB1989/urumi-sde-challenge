@@ -1,0 +1,104 @@
+{{- if .Values.storefront.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "medusa-store.fullname" . }}-storefront
+  labels:
+    {{- include "medusa-store.storefront.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.storefront.replicas }}
+  selector:
+    matchLabels:
+      {{- include "medusa-store.storefront.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "medusa-store.storefront.labels" . | nindent 8 }}
+    spec:
+      {{- with .Values.image.pullSecrets }}
+      imagePullSecrets:
+        {{- range . }}
+        - name: {{ . }}
+        {{- end }}
+      {{- end }}
+      volumes:
+        - name: storefront-config
+          configMap:
+            name: {{ include "medusa-store.fullname" . }}-config
+      initContainers:
+        - name: wait-for-publishable-key
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              echo "[init] waiting for NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY to be set..."
+              attempts=0
+              max_attempts=120
+              until [ -s /config/NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY ]; do
+                attempts=$((attempts + 1))
+                if [ "$attempts" -ge "$max_attempts" ]; then
+                  echo "[init] ERROR: publishable key not found after ${max_attempts} attempts"
+                  exit 1
+                fi
+                echo "[init] publishable key not ready (attempt ${attempts}/${max_attempts}); retrying in 5s..."
+                sleep 5
+              done
+              echo "[init] publishable key found"
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              cpu: 50m
+              memory: 32Mi
+          volumeMounts:
+            - name: storefront-config
+              mountPath: /config
+      containers:
+        - name: storefront
+          image: "{{ if .Values.image.registry }}{{ .Values.image.registry }}/{{ end }}{{ .Values.storefront.image.repository }}:{{ .Values.storefront.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.storefront.port }}
+              protocol: TCP
+          volumeMounts:
+            - name: storefront-config
+              mountPath: /config
+              readOnly: true
+          env:
+            - name: NODE_ENV
+              value: "development"
+            - name: NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ include "medusa-store.fullname" . }}-config
+                  key: NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY
+            - name: MEDUSA_BACKEND_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ include "medusa-store.fullname" . }}-config
+                  key: MEDUSA_BACKEND_URL
+            - name: MEDUSA_PUBLISHABLE_KEY
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ include "medusa-store.fullname" . }}-config
+                  key: NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY
+            - name: NEXT_PUBLIC_MEDUSA_BACKEND_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ include "medusa-store.fullname" . }}-config
+                  key: MEDUSA_BACKEND_URL
+          {{- with .Values.storefront.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.storefront.livenessProbe }}
+          livenessProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.storefront.readinessProbe }}
+          readinessProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+{{- end }}

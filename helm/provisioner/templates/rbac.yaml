@@ -1,0 +1,91 @@
+{{- if .Values.rbac.create }}
+# ── ClusterRole ───────────────────────────────────────────────────────────
+# The provisioner needs broad permissions because it creates and manages
+# namespaces, Helm releases, secrets, configmaps, deployments, services,
+# ingresses, resource quotas, limit ranges, and pods across arbitrary
+# tenant namespaces.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ include "provisioner.fullname" . }}
+  labels:
+    {{- include "provisioner.labels" . | nindent 4 }}
+rules:
+  # ── Namespace lifecycle ───────────────────────────────────────────────
+  - apiGroups: [""]
+    resources: ["namespaces"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+
+  # ── Core workload resources ───────────────────────────────────────────
+  - apiGroups: [""]
+    resources:
+      - pods
+      - pods/log
+      - pods/exec
+      - pods/attach
+      - services
+      - endpoints
+      - configmaps
+      - secrets
+      - serviceaccounts
+      - persistentvolumeclaims
+      - resourcequotas
+      - limitranges
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+
+  # ── Events (read-only, for debugging / status) ────────────────────────
+  - apiGroups: [""]
+    resources: ["events"]
+    verbs: ["get", "list", "watch"]
+
+  # ── Apps resources (deployments, statefulsets, replicasets) ────────────
+  - apiGroups: ["apps"]
+    resources:
+      - deployments
+      - deployments/scale
+      - statefulsets
+      - statefulsets/scale
+      - replicasets
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+
+  # ── Batch resources (jobs used by Helm hooks / setup) ─────────────────
+  - apiGroups: ["batch"]
+    resources: ["jobs", "cronjobs"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+
+  # ── Networking (ingresses for tenant stores) ──────────────────────────
+  - apiGroups: ["networking.k8s.io"]
+    resources: ["ingresses"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+
+  # ── RBAC (provisioner creates per-namespace roles for Helm hooks) ─────
+  - apiGroups: ["rbac.authorization.k8s.io"]
+    resources:
+      - roles
+      - rolebindings
+      - clusterroles
+      - clusterrolebindings
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+
+  # ── Helm release storage (secrets-based driver) ───────────────────────
+  # Helm stores release metadata as secrets with type helm.sh/release.v1.
+  # The provisioner already has secrets access above, but this explicit
+  # entry documents the intent.
+
+---
+# ── ClusterRoleBinding ────────────────────────────────────────────────────
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ include "provisioner.fullname" . }}
+  labels:
+    {{- include "provisioner.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ include "provisioner.fullname" . }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "provisioner.serviceAccountName" . }}
+    namespace: {{ include "provisioner.namespace" . }}
+{{- end }}

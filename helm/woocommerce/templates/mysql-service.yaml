@@ -1,0 +1,18 @@
+{{- if .Values.mysql.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "woocommerce.fullname" . }}-mysql
+  namespace: {{ .Values.namespace | default .Release.Namespace }}
+  labels:
+    {{- include "woocommerce.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  ports:
+    - name: mysql
+      port: {{ .Values.mysql.port }}
+      targetPort: mysql
+  selector:
+    {{- include "woocommerce.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: mysql
+{{- end }}

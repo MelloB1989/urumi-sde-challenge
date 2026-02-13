@@ -1,0 +1,288 @@
+# -- Namespace to deploy all provisioner resources into
+namespace: urumi
+
+# -- Container image settings
+image:
+  # -- Container registry to pull images from
+  registry: mjollnir.azurecr.io
+  # -- Provisioner image repository
+  repository: provisioner
+  # -- Provisioner image tag
+  tag: latest
+  # -- Pull policy for all images
+  pullPolicy: Always
+  # -- Image pull secrets (list of secret names)
+  pullSecrets: []
+
+# -- API server deployment configuration
+api:
+  # -- Number of API server replicas
+  replicas: 1
+  # -- API server container port
+  port: 9000
+  # -- API service type
+  serviceType: ClusterIP
+  # -- Resource requests and limits
+  resources:
+    requests:
+      cpu: 250m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+  # -- Liveness probe configuration
+  livenessProbe:
+    httpGet:
+      path: /health
+      port: 9000
+    initialDelaySeconds: 10
+    periodSeconds: 15
+    timeoutSeconds: 5
+    failureThreshold: 3
+  # -- Readiness probe configuration
+  readinessProbe:
+    httpGet:
+      path: /health
+      port: 9000
+    initialDelaySeconds: 5
+    periodSeconds: 5
+    timeoutSeconds: 3
+    failureThreshold: 3
+
+# -- Worker deployment configuration
+worker:
+  # -- Number of worker replicas
+  replicas: 1
+  # -- Resource requests and limits
+  resources:
+    requests:
+      cpu: 250m
+      memory: 256Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
+
+postgresql:
+  # -- Deploy an in-cluster PostgreSQL instance.
+  # -- When enabled, DATABASE_URL, DB_HOST, DB_USER, etc. are auto-derived
+  # -- from the settings below. Set to false to use an external database and
+  # -- fill in the `database.*` values instead.
+  enabled: true
+  # -- PostgreSQL container image
+  image:
+    repository: postgres
+    tag: "16-alpine"
+    pullPolicy: IfNotPresent
+  # -- Database name to create
+  database: provisioner
+  # -- Database superuser name
+  username: provisioner
+  # -- Database superuser password (change for production!)
+  password: provisioner-secret
+  # -- PostgreSQL listen port
+  port: 5432
+  # -- Persistence settings
+  persistence:
+    enabled: true
+    # -- Storage class (leave empty for cluster default)
+    storageClass: ""
+    accessMode: ReadWriteOnce
+    size: 5Gi
+  # -- Resource requests and limits
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+  # -- Health-check probes
+  livenessProbe:
+    exec:
+      command:
+        - pg_isready
+        - -U
+        - provisioner
+    initialDelaySeconds: 15
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 6
+  readinessProbe:
+    exec:
+      command:
+        - pg_isready
+        - -U
+        - provisioner
+    initialDelaySeconds: 5
+    periodSeconds: 5
+    timeoutSeconds: 3
+    failureThreshold: 3
+
+redis:
+  # -- Deploy an in-cluster Redis instance.
+  # -- When enabled, REDIS_URL is auto-derived from the settings below.
+  # -- Set to false to use an external Redis and fill in redis.url instead.
+  enabled: true
+  # -- Redis container image
+  image:
+    repository: redis
+    tag: "7-alpine"
+    pullPolicy: IfNotPresent
+  # -- Optional Redis password (leave empty for no authentication)
+  password: ""
+  # -- Redis listen port
+  port: 6379
+  # -- Full REDIS_URL override (used only when redis.enabled is false)
+  # -- Example: redis://:password@host:6379
+  url: ""
+  # -- Persistence settings
+  persistence:
+    enabled: false
+    storageClass: ""
+    accessMode: ReadWriteOnce
+    size: 1Gi
+  # -- Resource requests and limits
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 250m
+      memory: 256Mi
+
+database:
+  url: ""
+  # -- Individual connection parameters (used by drizzle migrations)
+  host: ""
+  port: "5432"
+  user: ""
+  password: ""
+  name: ""
+  # -- Enable SSL for database connections ("true" or "false")
+  ssl: "false"
+
+# -- Kubernetes API access configuration
+kubernetes:
+  # -- Kubernetes API server URL
+  # -- Example: https://my-aks-cluster-dns-xxxxxxxx.hcp.eastus.azmk8s.io:443
+  apiServer: ""
+  # -- Bearer token for Kubernetes API authentication
+  # -- Create with: az aks get-credentials + kubectl create token
+  # -- See scripts/setup-k8s-token.sh for automated setup
+  token: ""
+
+# -- Authentication / JWT configuration
+auth:
+  # -- JWT signing secret used to verify user and admin tokens
+  jwtSecret: ""
+
+# -- Helm chart path inside the provisioner container
+helmChartPath: /charts/medusa-store
+
+ingress:
+  # -- Enable ingress for the provisioner API
+  enabled: true
+  # -- Ingress class name
+  className: nginx
+  # -- Hostname for the provisioner API
+  host: "urumi-capi-r1.aks2.mellob.in"
+  # -- Extra annotations to add to the ingress
+  annotations: {}
+  # -- TLS configuration
+  tls:
+    # -- Enable TLS (requires cert-manager)
+    enabled: true
+    # -- cert-manager ClusterIssuer name
+    clusterIssuer: "letsencrypt-prod"
+
+storeIngress:
+  # -- Enable ingress creation for each provisioned store
+  enabled: true
+  # -- Ingress class name for store ingresses
+  className: nginx
+  # -- Base domain for backend / admin ingress (<slug>.adminDomain)
+  adminDomain: "urumi-admin.aks2.mellob.in"
+  # -- Base domain for storefront ingress (<slug>.storeDomain)
+  storeDomain: "urumi-store.aks2.mellob.in"
+  # -- TLS configuration for store ingresses
+  tls:
+    # -- Enable TLS (requires cert-manager)
+    enabled: true
+    # -- cert-manager ClusterIssuer name
+    clusterIssuer: "letsencrypt-prod"
+
+storeImage:
+  # -- Container registry for store images (e.g. mjollnir.azurecr.io)
+  # -- Passed as image.registry to the medusa-store chart
+  registry: "mjollnir.azurecr.io"
+  # -- Image pull secrets to create in each store namespace
+  # -- Leave empty when AKS has ACR integration (kubelet pulls natively)
+  pullSecrets: []
+  # Example for non-AKS setups:
+  # pullSecrets:
+  #   - acr-pull-secret
+
+# -- PostHog analytics configuration (optional)
+analytics:
+  # -- PostHog project API key
+  posthogKey: ""
+  # -- PostHog endpoint URL
+  posthogEndpoint: ""
+  # -- PostHog personal API key (for querying analytics)
+  posthogPersonalApiKey: ""
+
+# -- Database migration configuration (drizzle-kit)
+migration:
+  # -- Enable the post-install/post-upgrade migration Job
+  enabled: true
+  # -- Job backoff limit (number of retries)
+  backoffLimit: 3
+  # -- Job active deadline in seconds
+  activeDeadlineSeconds: 300
+  # -- Resource requests and limits for the migration job
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 250m
+      memory: 256Mi
+
+# -- RBAC configuration
+rbac:
+  # -- Create ClusterRole and ClusterRoleBinding for the provisioner
+  create: true
+  # -- Use an existing ServiceAccount instead of creating one
+  # -- Leave empty to create a new ServiceAccount
+  existingServiceAccount: ""
+
+# -- ServiceAccount configuration
+serviceAccount:
+  # -- Create a ServiceAccount for the provisioner pods
+  create: true
+  # -- Annotations to add to the ServiceAccount (e.g., for Azure Workload Identity)
+  annotations: {}
+  # -- Name override for the ServiceAccount
+  name: ""
+
+# -- Pod-level settings
+podAnnotations: {}
+podLabels: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+# -- Extra environment variables to add to all provisioner containers
+# -- Each entry should have `name` and `value` (or `valueFrom`) keys
+extraEnv: []
+# - name: ENVIRONMENT
+#   value: production
+# - name: LOG_LEVEL
+#   value: info
+
+# NOTE: The following env vars are automatically injected into the API and
+# worker deployments from the storeIngress values above:
+#   STORE_INGRESS_ENABLED, STORE_INGRESS_CLASS, STORE_INGRESS_ADMIN_DOMAIN,
+#   STORE_INGRESS_STORE_DOMAIN, STORE_INGRESS_TLS_ENABLED,
+#   STORE_INGRESS_TLS_CLUSTER_ISSUER
+# They are read by buildHelmValues() to configure per-store ingresses.

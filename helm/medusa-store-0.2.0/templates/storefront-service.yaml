@@ -1,0 +1,17 @@
+{{- if .Values.storefront.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "medusa-store.fullname" . }}-storefront
+  labels:
+    {{- include "medusa-store.storefront.labels" . | nindent 4 }}
+spec:
+  type: {{ .Values.storefront.serviceType | default "ClusterIP" }}
+  selector:
+    {{- include "medusa-store.storefront.selectorLabels" . | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ .Values.storefront.port }}
+      targetPort: {{ .Values.storefront.port }}
+      protocol: TCP
+{{- end }}

@@ -1,0 +1,13 @@
+apiVersion: v2
+name: medusa-store
+description: Helm chart for deploying Medusa backend, storefront, PostgreSQL, and Redis
+type: application
+version: 0.2.0
+appVersion: "2.13.1"
+keywords:
+  - medusa
+  - ecommerce
+  - nextjs
+  - storefront
+maintainers:
+  - name: urumi

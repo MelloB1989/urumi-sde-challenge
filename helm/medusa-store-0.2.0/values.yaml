@@ -1,0 +1,203 @@
+# -- Namespace to deploy all resources into
+namespace: medusa
+
+# -- Container image settings
+image:
+  # -- Container registry to pull images from
+  registry: ""
+  # -- Pull policy for all images
+  pullPolicy: Always
+  # -- Image pull secrets (list of secret names)
+  pullSecrets: []
+
+# -- Backend (Medusa server) configuration
+backend:
+  enabled: true
+  image:
+    # -- Backend image repository
+    repository: medusa-backend
+    # -- Backend image tag
+    tag: latest
+  # -- Number of backend replicas
+  replicas: 1
+  # -- Backend container port
+  port: 9000
+  # -- Backend service type
+  serviceType: ClusterIP
+  # -- Resource requests and limits
+  resources:
+    requests:
+      cpu: 250m
+      memory: 256Mi
+    limits:
+      cpu: 400m
+      memory: 384Mi
+  # -- Liveness probe configuration
+  livenessProbe:
+    httpGet:
+      path: /health
+      port: 9000
+    initialDelaySeconds: 30
+    periodSeconds: 10
+  # -- Readiness probe configuration
+  readinessProbe:
+    httpGet:
+      path: /health
+      port: 9000
+    initialDelaySeconds: 15
+    periodSeconds: 5
+
+# -- Storefront (Next.js) configuration
+storefront:
+  enabled: true
+  image:
+    # -- Storefront image repository
+    repository: medusa-storefront
+    # -- Storefront image tag
+    tag: v2
+  # -- Number of storefront replicas
+  replicas: 1
+  # -- Storefront container port
+  port: 8000
+  # -- Storefront service type
+  serviceType: ClusterIP
+  # -- Resource requests and limits (dev mode uses more memory for on-the-fly compilation)
+  resources:
+    requests:
+      cpu: 500m
+      memory: 1Gi
+    limits:
+      cpu: 1000m
+      memory: 2Gi
+  # -- Liveness probe configuration (TCP avoids triggering the middleware)
+  livenessProbe:
+    tcpSocket:
+      port: 8000
+    initialDelaySeconds: 60
+    periodSeconds: 15
+  # -- Readiness probe configuration (TCP avoids triggering the middleware)
+  readinessProbe:
+    tcpSocket:
+      port: 8000
+    initialDelaySeconds: 30
+    periodSeconds: 10
+  # -- Medusa publishable API key (required, injected at build time via ARG and at runtime via env)
+  publishableKey: ""
+  # -- Medusa backend URL the storefront connects to (set automatically if empty)
+  medusaBackendUrl: ""
+
+# -- PostgreSQL database configuration
+postgres:
+  # -- Enable built-in PostgreSQL deployment (set to false to use an external database)
+  enabled: true
+  image:
+    # -- PostgreSQL image repository
+    repository: postgres
+    # -- PostgreSQL image tag
+    tag: "16-alpine"
+  # -- PostgreSQL container port
+  port: 5432
+  # -- Database name
+  database: medusa_db
+  # -- Database user
+  username: medusa
+  # -- Database password (change in production!)
+  password: medusa
+  # -- Persistent volume size for database storage
+  storageSize: 2Gi
+  # -- Storage class name (leave empty for default)
+  storageClassName: ""
+  # -- Resource requests and limits
+  resources:
+    requests:
+      cpu: 250m
+      memory: 256Mi
+    limits:
+      cpu: 300m
+      memory: 384Mi
+
+# -- Redis configuration
+redis:
+  # -- Enable built-in Redis deployment (set to false to use an external Redis)
+  enabled: true
+  image:
+    # -- Redis image repository
+    repository: redis
+    # -- Redis image tag
+    tag: "7-alpine"
+  # -- Redis container port
+  port: 6379
+  # -- Redis password (leave empty for no auth)
+  password: ""
+  # -- Enable persistent storage for Redis (false = emptyDir, data lost on restart)
+  # -- Disable by default to stay within the basic plan storage quota
+  persistence: false
+  # -- Persistent volume size for Redis data (only used when persistence is true)
+  storageSize: 1Gi
+  # -- Storage class name (leave empty for default)
+  storageClassName: ""
+  # -- Resource requests and limits
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 200m
+      memory: 256Mi
+
+# -- Secrets configuration (all values here are stored in a Kubernetes Secret)
+secrets:
+  # -- JWT secret for Medusa authentication
+  jwtSecret: supersecret
+  # -- Cookie secret for Medusa sessions
+  cookieSecret: supersecret
+  # -- External DATABASE_URL override (used when postgres.enabled is false)
+  databaseUrl: ""
+  # -- External REDIS_URL override (used when redis.enabled is false)
+  redisUrl: ""
+
+# -- CORS configuration for the Medusa backend
+cors:
+  # -- Allowed origins for the storefront Store API
+  storeCors: "http://localhost:8000,https://docs.medusajs.com"
+  # -- Allowed origins for the Admin API
+  adminCors: "http://localhost:5173,http://localhost:9000,https://docs.medusajs.com"
+  # -- Allowed origins for the Auth API
+  authCors: "http://localhost:5173,http://localhost:9000,http://localhost:8000,https://docs.medusajs.com"
+
+# -- Medusa backend additional configuration
+medusa:
+  # -- Admin onboarding type
+  adminOnboardingType: nextjs
+  # -- Admin email for the initial admin user created during store setup
+  adminEmail: "admin@medusa-test.com"
+  # -- Admin password for the initial admin user (change in production!)
+  adminPassword: "supersecret"
+
+# -- Ingress configuration for backend and storefront
+ingress:
+  # -- Enable ingress resources for the store
+  enabled: false
+  # -- Ingress class name
+  className: nginx
+  # -- Store slug used to build the subdomain (e.g. "my-store" → my-store.urumi-admin.aks2.mellob.in)
+  storeName: ""
+  # -- Base domain for the backend / admin ingress
+  adminDomain: "urumi-admin.aks2.mellob.in"
+  # -- Base domain for the storefront ingress
+  storeDomain: "urumi-store.aks2.mellob.in"
+  # -- Extra annotations to add to both ingress resources
+  annotations: {}
+  # -- TLS configuration
+  tls:
+    # -- Enable TLS (requires cert-manager)
+    enabled: true
+    # -- cert-manager ClusterIssuer name
+    clusterIssuer: "letsencrypt-prod"
+
+# -- Database initialization configuration
+dbSetup:
+  # -- Enable the init container that runs medusa db:setup before the backend starts
+  enabled: true
+  # -- Additional flags passed to medusa db:setup
+  extraFlags: "--no-interactive --execute-safe-links"

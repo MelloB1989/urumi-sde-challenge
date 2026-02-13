@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "medusa-store.fullname" . }}-config
+  labels:
+    {{- include "medusa-store.labels" . | nindent 4 }}
+data:
+  STORE_CORS: {{ .Values.cors.storeCors | quote }}
+  ADMIN_CORS: {{ .Values.cors.adminCors | quote }}
+  AUTH_CORS: {{ .Values.cors.authCors | quote }}
+  MEDUSA_ADMIN_ONBOARDING_TYPE: {{ .Values.medusa.adminOnboardingType | quote }}
+  MEDUSA_BACKEND_URL: {{ default (include "medusa-store.backendUrl" .) .Values.storefront.medusaBackendUrl | quote }}
+  NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY: {{ .Values.storefront.publishableKey | quote }}

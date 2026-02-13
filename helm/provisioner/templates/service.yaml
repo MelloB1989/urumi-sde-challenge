@@ -1,0 +1,16 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "provisioner.fullname" . }}-api
+  namespace: {{ include "provisioner.namespace" . }}
+  labels:
+    {{- include "provisioner.api.labels" . | nindent 4 }}
+spec:
+  type: {{ .Values.api.serviceType }}
+  ports:
+    - name: http
+      port: {{ .Values.api.port }}
+      targetPort: http
+      protocol: TCP
+  selector:
+    {{- include "provisioner.api.selectorLabels" . | nindent 4 }}

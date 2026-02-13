@@ -1,0 +1,91 @@
+{{- if .Values.migration.enabled }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "provisioner.fullname" . }}-db-migrate-{{ .Release.Revision }}
+  namespace: {{ include "provisioner.namespace" . }}
+  labels:
+    {{- include "provisioner.migration.labels" . | nindent 4 }}
+  annotations:
+    "helm.sh/hook": post-install,post-upgrade
+    "helm.sh/hook-weight": "0"
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: {{ .Values.migration.backoffLimit | default 3 }}
+  activeDeadlineSeconds: {{ .Values.migration.activeDeadlineSeconds | default 300 }}
+  template:
+    metadata:
+      labels:
+        {{- include "provisioner.migration.labels" . | nindent 8 }}
+    spec:
+      {{- include "provisioner.imagePullSecrets" . | nindent 6 }}
+      restartPolicy: Never
+      initContainers:
+        - name: wait-for-postgresql
+          image: busybox:1.36
+          command:
+            - sh
+            - -c
+            - |
+              echo "[wait-pg] waiting for PostgreSQL at ${DB_HOST}:${DB_PORT} ..."
+              attempts=0
+              max_attempts=60
+              until nc -z -w2 "$DB_HOST" "$DB_PORT"; do
+                attempts=$((attempts + 1))
+                if [ "$attempts" -ge "$max_attempts" ]; then
+                  echo "[wait-pg] ERROR: PostgreSQL not reachable after ${max_attempts} attempts — giving up"
+                  exit 1
+                fi
+                echo "[wait-pg] attempt ${attempts}/${max_attempts} — not ready yet, retrying in 2s..."
+                sleep 2
+              done
+              echo "[wait-pg] PostgreSQL is accepting connections"
+          env:
+            - name: DB_HOST
+              value: {{ include "provisioner.postgresql.host" . | quote }}
+            - name: DB_PORT
+              value: {{ include "provisioner.postgresql.port" . | quote }}
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              cpu: 50m
+              memory: 32Mi
+      containers:
+        - name: migrate
+          image: {{ include "provisioner.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          workingDir: /migrations
+          command: ["sh", "-c"]
+          args:
+            - |
+              set -e
+              echo "[migrate] starting drizzle-kit migrate..."
+              echo "[migrate] DB_HOST=${DB_HOST} DB_PORT=${DB_PORT} DB_NAME=${DB_NAME} DB_USER=${DB_USER} DB_SSL=${DB_SSL}"
+              npx drizzle-kit migrate
+              echo "[migrate] migrations applied successfully"
+          env:
+            - name: DB_HOST
+              value: {{ include "provisioner.postgresql.host" . | quote }}
+            - name: DB_PORT
+              value: {{ include "provisioner.postgresql.port" . | quote }}
+            - name: DB_USER
+              value: {{ include "provisioner.postgresql.user" . | quote }}
+            - name: DB_PASSWORD
+              value: {{ include "provisioner.postgresql.password" . | quote }}
+            - name: DB_NAME
+              value: {{ include "provisioner.postgresql.database" . | quote }}
+            - name: DB_SSL
+              value: {{ include "provisioner.postgresql.ssl" . | quote }}
+          resources:
+            {{- toYaml .Values.migration.resources | nindent 12 }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}

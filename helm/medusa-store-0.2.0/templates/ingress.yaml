@@ -1,0 +1,78 @@
+{{- if .Values.ingress.enabled }}
+{{- if .Values.backend.enabled }}
+---
+# ── Backend / Admin Ingress ───────────────────────────────────────────────
+# Routes <storeName>.<adminDomain> → backend service
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "medusa-store.fullname" . }}-backend
+  labels:
+    {{- include "medusa-store.backend.labels" . | nindent 4 }}
+  annotations:
+    {{- if .Values.ingress.tls.enabled }}
+    cert-manager.io/cluster-issuer: {{ .Values.ingress.tls.clusterIssuer | quote }}
+    {{- end }}
+    {{- with .Values.ingress.annotations }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  ingressClassName: {{ .Values.ingress.className | quote }}
+  {{- if .Values.ingress.tls.enabled }}
+  tls:
+    - hosts:
+        - {{ printf "%s.%s" .Values.ingress.storeName .Values.ingress.adminDomain | quote }}
+      secretName: {{ include "medusa-store.fullname" . }}-backend-tls
+  {{- end }}
+  rules:
+    - host: {{ printf "%s.%s" .Values.ingress.storeName .Values.ingress.adminDomain | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "medusa-store.fullname" . }}-backend
+                port:
+                  number: {{ .Values.backend.port }}
+{{- end }}
+{{- if and .Values.backend.enabled .Values.storefront.enabled }}
+---
+{{- end }}
+{{- if .Values.storefront.enabled }}
+# ── Storefront Ingress ────────────────────────────────────────────────────
+# Routes <storeName>.<storeDomain> → storefront service
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "medusa-store.fullname" . }}-storefront
+  labels:
+    {{- include "medusa-store.storefront.labels" . | nindent 4 }}
+  annotations:
+    {{- if .Values.ingress.tls.enabled }}
+    cert-manager.io/cluster-issuer: {{ .Values.ingress.tls.clusterIssuer | quote }}
+    {{- end }}
+    {{- with .Values.ingress.annotations }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  ingressClassName: {{ .Values.ingress.className | quote }}
+  {{- if .Values.ingress.tls.enabled }}
+  tls:
+    - hosts:
+        - {{ printf "%s.%s" .Values.ingress.storeName .Values.ingress.storeDomain | quote }}
+      secretName: {{ include "medusa-store.fullname" . }}-storefront-tls
+  {{- end }}
+  rules:
+    - host: {{ printf "%s.%s" .Values.ingress.storeName .Values.ingress.storeDomain | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "medusa-store.fullname" . }}-storefront
+                port:
+                  number: {{ .Values.storefront.port }}
+{{- end }}
+{{- end }}

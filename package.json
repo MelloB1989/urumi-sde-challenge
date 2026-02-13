@@ -1,0 +1,33 @@
+{
+  "name": "my-turborepo",
+  "private": true,
+  "scripts": {
+    "build": "turbo run build",
+    "dev": "turbo run dev",
+    "dev:dash": "cd apps/dashboard && bun dev --host",
+    "build:provisioner": "docker build -f services/provisioner/Dockerfile -t mjollnir.azurecr.io/provisioner:latest . && docker push mjollnir.azurecr.io/provisioner:latest",
+    "build:dashboard": "cd apps/dashboard && bun install && bun run build && docker build -t mjollnir.azurecr.io/provisioner-dashboard:latest . && docker push mjollnir.azurecr.io/provisioner-dashboard:latest",
+    "lint": "turbo run lint",
+    "format": "prettier --write \"**/*.{ts,tsx,md}\"",
+    "check-types": "turbo run check-types"
+  },
+  "dependencies": {
+    "drizzle-orm": "^0.32.1",
+    "postgres": "^3.4.4"
+  },
+  "devDependencies": {
+    "prettier": "^3.7.4",
+    "turbo": "^2.8.5",
+    "typescript": "5.9.2",
+    "drizzle-kit": "^0.23.0"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "packageManager": "bun@1.3.6",
+  "workspaces": [
+    "apps/*",
+    "!apps/medusa-store",
+    "packages/*"
+  ]
+}

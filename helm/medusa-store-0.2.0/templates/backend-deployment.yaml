@@ -1,0 +1,249 @@
+{{- if .Values.backend.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "medusa-store.fullname" . }}-backend
+  labels:
+    {{- include "medusa-store.backend.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.backend.replicas }}
+  selector:
+    matchLabels:
+      {{- include "medusa-store.backend.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "medusa-store.backend.labels" . | nindent 8 }}
+    spec:
+      {{- with .Values.image.pullSecrets }}
+      imagePullSecrets:
+        {{- range . }}
+        - name: {{ . }}
+        {{- end }}
+      {{- end }}
+      securityContext:
+        runAsUser: 0
+      volumes:
+        - name: env-file
+          emptyDir: {}
+      initContainers:
+        # ── Init 0: Wait for Postgres/Redis ───────────────────────────────
+        - name: wait-for-dependencies
+          image: busybox:1.36
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["sh", "-c"]
+          args:
+            - |
+              set -e
+              {{- if .Values.postgres.enabled }}
+              echo "[init] waiting for postgres..."
+              until nc -z {{ include "medusa-store.fullname" . }}-postgres {{ .Values.postgres.port }}; do
+                echo "[init] postgres not ready, retrying in 3s..."
+                sleep 3
+              done
+              echo "[init] postgres is ready"
+              {{- end }}
+              {{- if .Values.redis.enabled }}
+              echo "[init] waiting for redis..."
+              until nc -z {{ include "medusa-store.fullname" . }}-redis {{ .Values.redis.port }}; do
+                echo "[init] redis not ready, retrying in 3s..."
+                sleep 3
+              done
+              echo "[init] redis is ready"
+              {{- end }}
+
+        # ── Init 1: Generate .env into shared emptyDir ─────────────────
+        - name: generate-env-file
+          image: busybox:1.36
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["sh", "-c"]
+          args:
+            - |
+              set -e
+              printf '%s\n' \
+                "DATABASE_URL=${DATABASE_URL}" \
+                "REDIS_URL=${REDIS_URL}" \
+                "JWT_SECRET=${JWT_SECRET}" \
+                "COOKIE_SECRET=${COOKIE_SECRET}" \
+                "STORE_CORS=${STORE_CORS}" \
+                "ADMIN_CORS=${ADMIN_CORS}" \
+                "AUTH_CORS=${AUTH_CORS}" \
+                > /env-dir/.env
+              chmod 666 /env-dir/.env
+              echo "[init] .env generated:"
+              cat /env-dir/.env
+          env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "medusa-store.fullname" . }}-secrets
+                  key: DATABASE_URL
+            - name: REDIS_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "medusa-store.fullname" . }}-secrets
+                  key: REDIS_URL
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "medusa-store.fullname" . }}-secrets
+                  key: JWT_SECRET
+            - name: COOKIE_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "medusa-store.fullname" . }}-secrets
+                  key: COOKIE_SECRET
+          envFrom:
+            - configMapRef:
+                name: {{ include "medusa-store.fullname" . }}-config
+          volumeMounts:
+            - name: env-file
+              mountPath: /env-dir
+
+      {{- if .Values.dbSetup.enabled }}
+        # ── Init 2: Run medusa db:setup ──────────────────────────────────
+        - name: db-setup
+          image: "{{ if .Values.image.registry }}{{ .Values.image.registry }}/{{ end }}{{ .Values.backend.image.repository }}:{{ .Values.backend.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["sh", "-c"]
+          args:
+            - |
+              set -e
+              echo "[init] copying .env from shared volume..."
+              cp /env-dir/.env /app/.env
+              echo "[init] /app/.env contents:"
+              cat /app/.env
+              echo "[init] running medusa db:setup..."
+              npx medusa db:setup {{ .Values.dbSetup.extraFlags }} --db {{ .Values.postgres.database }}
+              echo "[init] db:setup complete"
+          env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "medusa-store.fullname" . }}-secrets
+                  key: DATABASE_URL
+            - name: REDIS_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "medusa-store.fullname" . }}-secrets
+                  key: REDIS_URL
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "medusa-store.fullname" . }}-secrets
+                  key: JWT_SECRET
+            - name: COOKIE_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "medusa-store.fullname" . }}-secrets
+                  key: COOKIE_SECRET
+          envFrom:
+            - configMapRef:
+                name: {{ include "medusa-store.fullname" . }}-config
+          volumeMounts:
+            - name: env-file
+              mountPath: /env-dir
+
+        # ── Init 3: Create admin user ─────────────────────────────────────
+        - name: create-admin
+          image: "{{ if .Values.image.registry }}{{ .Values.image.registry }}/{{ end }}{{ .Values.backend.image.repository }}:{{ .Values.backend.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["sh", "-c"]
+          args:
+            - |
+              set -e
+              cp /env-dir/.env /app/.env
+              echo "[init] creating admin user..."
+              npx medusa user -e "${MEDUSA_ADMIN_EMAIL}" -p "${MEDUSA_ADMIN_PASSWORD}" 2>&1 || true
+              echo "[init] admin user ready"
+          env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "medusa-store.fullname" . }}-secrets
+                  key: DATABASE_URL
+            - name: REDIS_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "medusa-store.fullname" . }}-secrets
+                  key: REDIS_URL
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "medusa-store.fullname" . }}-secrets
+                  key: JWT_SECRET
+            - name: COOKIE_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "medusa-store.fullname" . }}-secrets
+                  key: COOKIE_SECRET
+            - name: MEDUSA_ADMIN_EMAIL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "medusa-store.fullname" . }}-secrets
+                  key: MEDUSA_ADMIN_EMAIL
+            - name: MEDUSA_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "medusa-store.fullname" . }}-secrets
+                  key: MEDUSA_ADMIN_PASSWORD
+          envFrom:
+            - configMapRef:
+                name: {{ include "medusa-store.fullname" . }}-config
+          volumeMounts:
+            - name: env-file
+              mountPath: /env-dir
+      {{- end }}
+      containers:
+        - name: backend
+          image: "{{ if .Values.image.registry }}{{ .Values.image.registry }}/{{ end }}{{ .Values.backend.image.repository }}:{{ .Values.backend.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["sh", "-c"]
+          args:
+            - |
+              cp /env-dir/.env /app/.env
+              exec npx medusa start
+          ports:
+            - name: http
+              containerPort: {{ .Values.backend.port }}
+              protocol: TCP
+          env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "medusa-store.fullname" . }}-secrets
+                  key: DATABASE_URL
+            - name: REDIS_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "medusa-store.fullname" . }}-secrets
+                  key: REDIS_URL
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "medusa-store.fullname" . }}-secrets
+                  key: JWT_SECRET
+            - name: COOKIE_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "medusa-store.fullname" . }}-secrets
+                  key: COOKIE_SECRET
+          envFrom:
+            - configMapRef:
+                name: {{ include "medusa-store.fullname" . }}-config
+          volumeMounts:
+            - name: env-file
+              mountPath: /env-dir
+          {{- with .Values.backend.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.backend.livenessProbe }}
+          livenessProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.backend.readinessProbe }}
+          readinessProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+{{- end }}

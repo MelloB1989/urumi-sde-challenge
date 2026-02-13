@@ -1,0 +1,74 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "provisioner.fullname" . }}-worker
+  namespace: {{ include "provisioner.namespace" . }}
+  labels:
+    {{- include "provisioner.worker.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.worker.replicas }}
+  selector:
+    matchLabels:
+      {{- include "provisioner.worker.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "provisioner.worker.labels" . | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      annotations:
+        checksum/secret: {{ include (print $.Template.BasePath "/secrets.yaml") . | sha256sum }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      serviceAccountName: {{ include "provisioner.serviceAccountName" . }}
+      {{- include "provisioner.imagePullSecrets" . | nindent 6 }}
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: worker
+          image: {{ include "provisioner.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["provisioner", "worker"]
+          envFrom:
+            - secretRef:
+                name: {{ include "provisioner.secretName" . }}
+          env:
+            - name: HELM_CHART_PATH
+              value: {{ .Values.helmChartPath | quote }}
+            - name: ERRORS_DEFINATION_FILE
+              value: /app/errors.json
+            - name: STORE_INGRESS_ENABLED
+              value: {{ .Values.storeIngress.enabled | quote }}
+            - name: STORE_INGRESS_CLASS
+              value: {{ .Values.storeIngress.className | quote }}
+            - name: STORE_INGRESS_ADMIN_DOMAIN
+              value: {{ .Values.storeIngress.adminDomain | quote }}
+            - name: STORE_INGRESS_STORE_DOMAIN
+              value: {{ .Values.storeIngress.storeDomain | quote }}
+            - name: STORE_INGRESS_TLS_ENABLED
+              value: {{ .Values.storeIngress.tls.enabled | quote }}
+            - name: STORE_INGRESS_TLS_CLUSTER_ISSUER
+              value: {{ .Values.storeIngress.tls.clusterIssuer | quote }}
+            - name: STORE_IMAGE_REGISTRY
+              value: {{ .Values.storeImage.registry | quote }}
+            - name: STORE_IMAGE_PULL_SECRETS
+              value: {{ join "," .Values.storeImage.pullSecrets | quote }}
+            {{- with .Values.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          resources:
+            {{- toYaml .Values.worker.resources | nindent 12 }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

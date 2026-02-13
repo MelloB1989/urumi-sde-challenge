@@ -1,0 +1,104 @@
+# -- Namespace to deploy all resources into
+namespace: store-demo
+
+# -- Global image settings
+image:
+  # -- Container registry to pull images from
+  registry: ""
+  # -- Pull policy for all images
+  pullPolicy: IfNotPresent
+  # -- Image pull secrets (list of secret names)
+  pullSecrets: []
+
+# -- WooCommerce (WordPress) configuration
+wordpress:
+  enabled: true
+  image:
+    # -- WordPress image repository
+    repository: wordpress
+    # -- WordPress image tag
+    tag: "6.4-apache"
+  # -- Number of WordPress replicas
+  replicas: 1
+  # -- WordPress container port
+  port: 80
+  # -- WordPress service type
+  serviceType: ClusterIP
+  # -- Resource requests and limits
+  resources:
+    requests:
+      cpu: 250m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+  # -- Liveness probe configuration
+  livenessProbe:
+    httpGet:
+      path: /
+      port: 80
+    initialDelaySeconds: 30
+    periodSeconds: 10
+  # -- Readiness probe configuration
+  readinessProbe:
+    httpGet:
+      path: /
+      port: 80
+    initialDelaySeconds: 10
+    periodSeconds: 10
+
+# -- MySQL database configuration
+mysql:
+  enabled: true
+  image:
+    # -- MySQL image repository
+    repository: mysql
+    # -- MySQL image tag
+    tag: "8.0"
+    # -- MySQL image pull policy
+    pullPolicy: IfNotPresent
+  # -- MySQL container port
+  port: 3306
+
+  # -- Resource requests and limits
+  resources:
+    requests:
+      cpu: 250m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+  # -- Database credentials (stored in a Secret)
+  auth:
+    rootPassword: rootpass123
+    database: wordpress
+    username: wpuser
+    password: wppass123
+  # -- Use existing secret / PVC instead of chart-managed
+  existingSecret: ""
+  existingClaim: ""
+  # -- MySQL persistence configuration (used by PVC template)
+  persistence:
+    enabled: true
+    accessMode: ReadWriteOnce
+    size: 10Gi
+    storageClassName: ""
+
+# -- Ingress configuration for WordPress
+ingress:
+  # -- Enable ingress resource
+  enabled: false
+  # -- Ingress class name
+  className: nginx
+  # -- Hostname for the store (e.g. store1.aks2.mellob.in)
+  host: ""
+  # -- Extra annotations to add to the ingress
+  annotations: {}
+  # -- TLS configuration
+  tls:
+    # -- Enable TLS (requires cert-manager)
+    enabled: true
+    # -- cert-manager ClusterIssuer name
+    clusterIssuer: "letsencrypt-prod"
+    # -- Secret name for TLS certs (defaults to "<host>-tls" when empty)
+    secretName: ""

@@ -1,0 +1,18 @@
+{{- if and .Values.mysql.enabled .Values.mysql.persistence.enabled (not .Values.mysql.existingClaim) }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "woocommerce.fullname" . }}-mysql
+  namespace: {{ .Values.namespace | default .Release.Namespace }}
+  labels:
+    {{- include "woocommerce.labels" . | nindent 4 }}
+spec:
+  accessModes:
+    - {{ .Values.mysql.persistence.accessMode | default "ReadWriteOnce" }}
+  resources:
+    requests:
+      storage: {{ .Values.mysql.persistence.size | default "10Gi" }}
+  {{- with .Values.mysql.persistence.storageClassName }}
+  storageClassName: {{ . }}
+  {{- end }}
+{{- end }}

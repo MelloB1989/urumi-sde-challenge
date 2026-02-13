@@ -1,0 +1,13 @@
+apiVersion: v2
+name: woocommerce
+description: Helm chart for deploying WooCommerce (WordPress) with MySQL
+type: application
+version: 0.1.0
+appVersion: "6.4"
+keywords:
+  - woocommerce
+  - wordpress
+  - ecommerce
+  - mysql
+maintainers:
+  - name: urumi

@@ -1,0 +1,63 @@
+{{- if .Values.wordpress.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "woocommerce.fullname" . }}-wordpress
+  namespace: {{ .Values.namespace | default .Release.Namespace | quote }}
+  labels:
+    {{- include "woocommerce.labels" . | nindent 4 }}
+    app.kubernetes.io/component: wordpress
+spec:
+  replicas: {{ .Values.wordpress.replicas }}
+  selector:
+    matchLabels:
+      {{- include "woocommerce.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: wordpress
+  template:
+    metadata:
+      labels:
+        {{- include "woocommerce.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: wordpress
+    spec:
+      imagePullSecrets:
+        {{- toYaml .Values.image.pullSecrets | nindent 8 }}
+      containers:
+        - name: wordpress
+          image: "{{ .Values.image.registry }}{{ .Values.wordpress.image.repository }}:{{ .Values.wordpress.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.wordpress.port }}
+          env:
+            - name: WORDPRESS_DB_HOST
+              value: {{ printf "%s-mysql:%d" (include "woocommerce.fullname" .) (.Values.mysql.port | int) | quote }}
+            - name: WORDPRESS_DB_NAME
+              valueFrom:
+                secretKeyRef:
+                  name: {{ default (printf "%s-mysql" (include "woocommerce.fullname" .)) .Values.mysql.existingSecret }}
+                  key: MYSQL_DATABASE
+            - name: WORDPRESS_DB_USER
+              valueFrom:
+                secretKeyRef:
+                  name: {{ default (printf "%s-mysql" (include "woocommerce.fullname" .)) .Values.mysql.existingSecret }}
+                  key: MYSQL_USER
+            - name: WORDPRESS_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ default (printf "%s-mysql" (include "woocommerce.fullname" .)) .Values.mysql.existingSecret }}
+                  key: MYSQL_PASSWORD
+          readinessProbe:
+            httpGet:
+              path: /
+              port: {{ .Values.wordpress.port }}
+            initialDelaySeconds: {{ .Values.wordpress.readinessProbe.initialDelaySeconds }}
+            periodSeconds: {{ .Values.wordpress.readinessProbe.periodSeconds }}
+          livenessProbe:
+            httpGet:
+              path: /
+              port: {{ .Values.wordpress.port }}
+            initialDelaySeconds: {{ .Values.wordpress.livenessProbe.initialDelaySeconds }}
+            periodSeconds: {{ .Values.wordpress.livenessProbe.periodSeconds }}
+          resources:
+            {{- toYaml .Values.wordpress.resources | nindent 12 }}
+{{- end }}
